@@ -1,0 +1,25 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/vhd-core",
+    "crates/vhd-bcd",
+    "crates/vhd-cli",
+    "crates/vhd-gui",
+]
+
+[workspace.package]
+version = "0.6.57"
+edition = "2021"
+license = "MIT"
+
+[profile.release]
+# 试过 opt-level = 3：软光栅单帧 9ms，比 "z" 的 12ms 快约 25%，但 exe 从 6.1MB
+# 涨到 8.6MB。0.6.9 卡顿的主因是逐像素算法本身（已改成定点、向量化不再是关键），
+# 12ms 已经够顺，所以仍按体积优先，PE 里加载 ISO 上的小 exe 也更快。
+opt-level = "z"
+lto = true
+codegen-units = 1
+strip = true
+# 改回 unwind：图形界面里有第三方弹窗（rfd/COM）可能 panic，
+# abort 会让整个进程直接消失，unwind 才能 catch_unwind 后提示“手填路径”。
+panic = "unwind"

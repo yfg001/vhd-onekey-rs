@@ -1,0 +1,16 @@
+/target
+**/*.rs.bk
+*.log
+/tmp
+/test-disks/
+
+# 大体积产物与临时文件不入库
+dist/*.iso
+dist/imgsrc/
+mailbox/
+# GitHub 发布快照：构建产物、镜像与日志不入库
+/dist/
+*.iso
+*.LOG1
+*.LOG2
+/target

@@ -1,0 +1,8 @@
+[package]
+name = "vhd-core"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "VHD/VHDX 虚拟磁盘操作核心（diskpart 引擎 + Win32 校验）"
+
+[dependencies]

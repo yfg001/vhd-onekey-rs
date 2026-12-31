@@ -1,0 +1,18 @@
+[package]
+name = "vhd-gui"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "vhd1k 图形界面（egui）"
+
+[[bin]]
+name = "vhd1k-gui"
+path = "src/main.rs"
+
+[dependencies]
+vhd-core = { path = "../vhd-core" }
+vhd-bcd = { path = "../vhd-bcd" }
+eframe = { version = "0.31", default-features = false, features = ["wgpu"] }
+# egui-wgpu 只开了 wgsl，dx12 后端默认没编进来 —— 虚拟机靠它跑 WARP 软件光栅
+wgpu = { version = "24", default-features = false, features = ["dx12"] }
+rfd = "0.15"

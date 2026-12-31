@@ -1,0 +1,6 @@
+[target.x86_64-pc-windows-msvc]
+# 静态链接 CRT：WinPE / 精简系统里没有 vcruntime140.dll，动态链接会直接跑不起来
+rustflags = ["-C", "target-feature=+crt-static"]
+
+[target.i686-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

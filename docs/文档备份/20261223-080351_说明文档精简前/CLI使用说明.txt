@@ -1,0 +1,329 @@
+VHD(X) Tool 命令行说明（vhd1k.exe）
+========================================
+版本 0.6.12   作者：yfg001-123
+包内文件：vhd1k-gui.exe（图形界面）、vhd1k.exe（命令行）、使用说明.txt（图形界面）、
+          CLI使用说明.txt（本文件）、版本更新记录.txt
+本文件只讲命令行；图形界面见「使用说明.txt」；各版本改了什么见「版本更新记录.txt」。
+
+
+一、它和图形界面是什么关系
+--------------------------------
+vhd1k.exe 和 vhd1k-gui.exe 是同一套能力的两层壳：GUI 上点的每个按钮，底层落的是同一批函数，
+命令行版只是换成文本输入输出。所以：
+
+  · 两者可以互相验证。GUI 里建完盘，`vhd1k.exe info 盘文件` 复核；命令行加的启动项，
+    GUI「启动管理」里能看到。
+  · 命令行适合批量、脚本、无人值守，以及点不了鼠标的环境（只读 PE、远程会话、计划任务）。
+  · 全部静态链接，不依赖 .NET / VC 运行库 / 第三方 DLL，可直接在 WinPE 里运行。
+
+
+二、先看帮助，程序里的帮助就是权威说明
+--------------------------------
+  vhd1k.exe --help              根帮助：14 个子命令各一句话
+  vhd1k.exe <命令> --help       该命令的全部参数、默认值（[default: ...]）、用法
+  vhd1k.exe help <命令>         同上（bcd 还能继续往下一层：help bcd add）
+  vhd1k.exe --version           版本号，输出 `vhd1k 0.6.12`
+
+参数名和默认值以 --help 为准，本文件负责讲「怎么用、什么时候用、坑在哪」。
+
+
+三、三条铁律
+--------------------------------
+1) 要管理员权限：创建/挂载磁盘、改 BCD、写 UEFI 启动项、修引导、改页面文件，全都需要。
+   普通权限下会输出 `[失败] 需要管理员权限`，退出码 1。
+2) 只动「磁盘镜像 + 启动项」，不碰正在运行的系统分区。系统级操作有风险，
+   动手前备份重要数据，先在虚拟机里试。
+3) 退出码固定三种，脚本直接判退出码，不要去解析文本：
+      0 = 成功
+      1 = 执行失败（屏幕上会打印 `[失败] 原因`）
+      2 = 参数写错（打印 error: ... + Usage: ...，不会执行任何实际操作）
+
+
+四、参数写法
+--------------------------------
+  长参数两种写法都行：  --size-gb 60      或     --size-gb=60
+  开关不带值：          --fixed、--ro、--quiet、--scan、--list、--bios、--efi …
+  路径带空格要加引号：  "D:\My VHD\win11.vhdx"
+  盘符只给一个字母：    --letter W        （给 "W:" 或 "WW" 会报 invalid value）
+  值本身以 - 开头：     先写 `--`，再写它，例如  vhd1k.exe info -- -x.vhdx
+
+
+五、最常用的十条（速查）
+--------------------------------
+  想看一个盘是什么类型        vhd1k.exe info D:\vhd\win11.vhdx
+  建一个 60GB 动态 VHDX       vhd1k.exe create D:\vhd\win11.vhdx --size-gb 60
+  建完直接挂上并给盘符 W      vhd1k.exe attach D:\vhd\win11.vhdx --letter W
+  卸载                        vhd1k.exe detach D:\vhd\win11.vhdx
+  从父盘做一个差分盘          vhd1k.exe diff D:\vhd\base.vhdx
+  回收动态盘占的物理空间      vhd1k.exe compact D:\vhd\win11.vhdx
+  把 ISO/WIM 装进已挂载的 VHD  vhd1k.exe install --vhd D:\vhd\win11.vhdx --letter W --source D:\iso\win11.iso
+  把这个 VHD 加进启动菜单      vhd1k.exe bcd add D:\vhd\win11.vhdx --desc "Windows 11"
+  体检所有 VHD 启动项          vhd1k.exe bcd health
+  修引导（先扫描再动手）       vhd1k.exe repair --scan       然后  vhd1k.exe repair --windows C --auto-esp
+
+
+六、逐条详解
+--------------------------------
+
+【create】创建 VHD / VHDX
+  用法：vhd1k.exe create <PATH> [--size-gb 40] [--fixed] [--letter W] [--label VHDSYS] [--no-partition]
+  格式按扩展名定：.vhdx → VHDX，.vhd → VHD，其它扩展名一律按 VHDX 处理。
+  默认是动态扩展（只占实际写入的空间）；加 --fixed 得到固定大小（一次性占满，读写更稳）。
+  默认会顺带建分区、格式化成 NTFS、按 --letter 分配盘符；只想先拿一个空盘文件就加 --no-partition。
+  父目录不存在会自动创建；目标文件已存在会报错，不会覆盖。
+  目标分区必须 NTFS，剩余空间要放得下设定容量（放不下会失败，先用 check 看）。
+  例：vhd1k.exe create D:\vhd\win11.vhdx --size-gb 60 --letter W --label WIN11
+
+【diff】创建差分（子）盘
+  用法：vhd1k.exe diff <PARENT> [--child <CHILD>] [--letter W]
+  不给 --child 时自动在父盘同目录生成 base_V1.vhdx、base_V2.vhdx …
+  VHD 规范要求 VHD 差分盘与父盘放在同一目录（父盘用相对路径记录）；VHDX 支持绝对路径。
+  差分盘必须等父盘「装完系统、走完 OOBE、干净关机」之后再创建，之后父盘路径不能改，
+  否则子盘直接变成打不开的损坏盘（vhd1k.exe info 子盘 会给出警告）。
+  例：vhd1k.exe diff D:\vhd\base.vhdx --child D:\vhd\test1.vhdx --letter W
+  注意：父盘路径一开始就别改。实在改了（比如 PE 里差分、进系统后盘符不同），工具识别父子
+  关系不靠“路径一字不差”，会按 完整路径 → 去掉盘符后的路径 → 文件名+最后一级目录名 →
+  文件名唯一 逐级兜底，所以 bcd add / bcd default / health 仍会把这当成父盘拦住。
+
+【merge】把差分盘合并回父盘
+  用法：vhd1k.exe merge <CHILD> [--depth 1]
+  --depth 是向上合并的层数，至少 1；多层差分链就依次加。
+  程序会先自动卸载子盘，合并成功后连子盘文件一起删掉（个别版本只回写不删，程序也会清掉）。
+  合并不可逆，动手前把父盘和子盘都备份一份。
+
+【info】读文件头，判断这个盘到底是什么
+  用法：vhd1k.exe info <PATH>
+  只读文件头，不挂载、不需要管理员。输出：文件、格式（VHD/VHDX）、类型（固定/动态/差分）、
+  虚拟大小、文件时间戳、差分盘的父盘路径与「父盘当时的时间戳」。
+  父盘文件不在记录的路径上时会打印 `[警告] 父盘文件不在这个路径上…`，并做差分链体检。
+  排查「盘打不开 / 变成 RAW / 启动黑屏」第一步就跑它。
+
+【attach】挂载
+  用法：vhd1k.exe attach <PATH> [--ro] [--letter W]
+  --ro 只读挂载（想看清内容又怕改坏时用）。--letter 不给就只挂载、不分配盘符
+  （系统若开了自动挂载策略，可能自己给一个，以实际为准）；给了 --letter 时程序会依次试分区
+  把盘符分配上去。挂载完的盘符就是 install 的 --letter。
+  动态盘有个「挂上就被撑到最大容量」的系统行为，默认已按推荐关掉；
+  需要改这个行为见下面的 expand-guard。
+
+【detach】卸载
+  用法：vhd1k.exe detach <PATH>
+  压缩、合并、改文件位置之前都要先卸载。
+
+【compact】回收动态盘占用的物理空间
+  用法：vhd1k.exe compact <PATH> [--quiet]
+  会先静默卸载（如果挂着），再压缩，最后打印「压缩完成：A MB -> B MB（回收 X MB）」。
+  在 guest 里删了大量文件之后，先对系统盘执行 `defrag C: /X`（Win8+ 也可 `Optimize-Volume -C -ReTrim`）
+  再压缩，回收效果才明显；--quiet 只是不打印那句建议，脚本里用得上。
+
+【tune】装完系统后一键瘦身（作用于当前运行的系统）
+  用法：vhd1k.exe tune <LETTER>
+  对当前系统做四件事：关休眠（省掉与内存等大的 hiberfil.sys）、
+  把页面文件按内存设成 0.5～1.5 倍（与 pagefile 用同一套算法）、关系统还原（还原点会在系统盘堆几十 GB）、关「预留存储」（约 7GB）。
+  <LETTER> 必须是当前运行系统的系统盘符（%SystemDrive%，一般 C）；它改的是当前系统的注册表与电源设置，
+  传别的盘符会被直接拒绝。要给别的系统瘦身，请先进那个系统再运行，或在装系统时用离线瘦身
+  （install 默认带，install --no-tune 可关）。
+  页面文件优先放到非系统卷（D: 优先，其次是第一个放得下的固定盘），没有可用非系统卷才留在系统卷并给出告警。
+  单项失败不影响其它项，最后会逐条列出成功/失败。
+
+【expand-guard】挂载时是否把动态盘撑满到最大容量
+  用法：vhd1k.exe expand-guard [off|on|status]，默认 status
+  off = 挂载时不撑满（推荐，动态盘按实际写入增长）；on = 恢复系统默认的撑满行为；
+  status = 只看当前状态。做的是注册表 FsDepends\Parameters\VirtualDiskExpandOnMount，
+  全局生效，改完对之后所有动态盘都有效。
+
+【check】只做前置体检，不动磁盘
+  用法：vhd1k.exe check <PATH> [--size-gb 40]
+  检查三件事并逐条给出「通过/不通过」：目标是否 NTFS、剩余空间是否够设定容量、是否管理员。
+  建盘前先跑一遍，比等 create 报错省事。
+
+【pagefile】页面文件：看当前配置，或整体挪到别的盘
+  用法：vhd1k.exe pagefile [--to D] [--init <MB>] [--max <MB>] [--keep-dump] [--offline <盘符>]
+  --offline D（也可写 D: / D:\ / D:\Windows）读另一个系统的配置：把那份系统的 SYSTEM 注册表
+        挂上来离线读 PagingFiles，只读不改。PE 里不带 --offline 也会自动读目标系统
+        （PE 自己的 HKLM 里根本看不到目标系统的页面文件设置）。
+  不带参数只显示当前页面文件配置，不改任何东西。
+  --to 目标盘符；不给 --init/--max 时按内存大小自动算建议值；--keep-dump 在系统盘另留一小份
+  800MB 页面文件（只有需要内核崩溃转储才要）。改完重启生效。
+  典型用法（VHD 系统把页面文件写回宿主盘，避免动态盘被页面文件撑大）：
+      vhd1k.exe pagefile --to D
+
+【repair】修 Win10/Win11 引导，并可把 VHDX 批量加进启动菜单
+  用法：vhd1k.exe repair [--scan] [--windows C] [--esp S] [--bios] [--auto-esp] [--add-vhdx] [--vhd-dir <目录>]
+  --scan   只扫描：列出所有 Windows 安装（盘符、版本、可用引导 UEFI/BIOS）和所有 ESP，
+           不做任何修改。永远先跑这个。0.6.11 起还会顺带体检已有 VHD 启动项，
+           把「指向已删的 vhdx」「加载器与固件不匹配」这类无效项单独列出来——
+           这些项平时躺在启动菜单里看不出来，被选中只会报 0xc000000f。
+  --windows  要修的系统所在盘符；--esp 目标 ESP 盘符；--auto-esp 没盘符的 ESP 自动挂一个（FAT32+System）。
+  --bios   按 BIOS/MBR 模式修；不给则跟随当前固件类型（UEFI 机器就按 UEFI）。
+  --add-vhdx  修完把扫到的 VHDX/VHD 全部加入启动菜单；--vhd-dir 追加扫描目录（默认扫每个盘的 \vhd）。
+           0.6.12 起，扫到的是「已经差分出子盘的父盘」的跳过不加，并在日志里点名说明——
+           加进菜单后一旦被启动，全部子盘立即失效。
+  修完会自动复查一遍 VHD 启动项（加载器是否与固件匹配、差分链是否有效），有问题当场点名。
+  例：vhd1k.exe repair --scan
+      vhd1k.exe repair --windows C --auto-esp
+      vhd1k.exe repair --windows C --add-vhdx --vhd-dir D:\vhd
+
+【install】把 Windows 装进已经挂好盘符的 VHD
+  用法：vhd1k.exe install --source <ISO|WIM|ESD|目录> [--vhd <VHD>] [--letter W] [--index 1] [--list] [--esp S] [--bios] [--desc "…"]
+  --source 可以是 ISO 文件、install.wim / install.esd，或含 sources 的目录。找不到 install.* 时，
+           会退一步用目录里唯一的 *.wim/*.esd/*.swm（第三方合盘 ISO 常这样）。ISO 会临时挂载，
+           用完自动卸载（成功失败都卸）。
+  --list   只列安装源里有哪些版本（索引号 + 名称），不动磁盘。装之前先看索引。
+  --index  要装第几个版本，默认 1。
+  --letter VHD 当前挂载到的盘符（必须自己先 attach，或用 GUI 挂）。
+  --esp    写引导用的 ESP 盘符，不给则自动找/自动挂；--bios 按 BIOS/MBR 写引导（默认跟随固件）。
+  --desc   启动菜单里显示的名字，不给则按镜像文件名生成。
+  两步走最稳：
+      vhd1k.exe install --source D:\iso\win11.iso --list
+      vhd1k.exe install --vhd D:\vhd\win11.vhdx --letter W --source D:\iso\win11.iso --index 2 --desc "Windows 11 专业版"
+
+【bcd】启动项管理
+  用法：vhd1k.exe bcd <子命令>，全局参数 --store <BCD文件> 可放在 bcd 后任意位置
+  --store 指定 BCD 存储文件（例如 D:\Boot\BCD、S:\EFI\Microsoft\Boot\BCD）。
+  运行中的 Windows 一般不用给，程序自己找；**PE 里建议显式给**，或用 GUI 的启动管理页。
+  机器上有好几份 BCD（多块 ESP / 双系统）时，程序会先把候选清单打出来并标 `<- 当前`，
+  之后的 list/add/health 都作用于这一份；要换就显式给 --store。
+
+  子命令：
+    list                     列出启动项：ID、描述、设备（VHD 条目后面标着 <- VHD；
+                             指向已差分子盘的父盘标 `<- VHD（父盘！已差分子盘，别启动）`）
+                             只列“启动菜单里能看到的条目”——数据源是 bcdedit /enum，
+                             而 /enum 本身就只枚举 {bootmgr} 的 displayorder。菜单外面还
+                             堆着的残留对象要用 `show --all` 才看得到。
+    add <VHD> [--desc 名字] [--efi]
+                             把 VHD 加进启动菜单。默认自动判定 UEFI（winload.efi）还是 BIOS（winload.exe），
+                             依据会打印出来（--efi 只是强制指定）。同路径条目已存在时跳过，不重复添加。
+                             加之前**先查文件在不在**：路径写错或文件已被删，直接 `[失败] 找不到 …`、
+                             退出码 1，不会往 BCD 里塞一条永远起不来的项。
+                             加完会回读校验：device 与 osdevice 必须都是 vhd= 且指向同一个文件，
+                             并且确实进了 displayorder（开机菜单可见）；任何一项不满足就自动删掉回滚，
+                             绝不留下“一半是 VHD、一半是分区”的半成品条目。
+                             0.6.12 起还会先认父盘：如果这张盘已经差分出了子盘，直接拒绝并退出码 1，
+                             错误里写明是从它差分出来的子盘路径。父盘一旦被启动写入，全部子盘立即失效，
+                             所以只能加子盘的引导项。
+    remove <ID>              删除指定启动项
+    backup [--dir 目录]      导出 BCD 备份。默认目录是开发机路径，实际用请自己指定：
+                                 vhd1k.exe bcd backup --dir D:\bcd-backup
+    restore <FILE>           从备份文件还原 BCD（覆盖当前 BCD，先 backup 再 restore）
+    show [--all]             把 BCD 里所有条目连同每个元素打出来（bcdedit /enum /v 的结构化版）。
+                             --all 用 /enum all，连不在启动菜单里的残留对象、固件应用程序一起列。
+    set <ID> <KEY> <VALUE>   改某个条目的元素，show 里看到的键都能改。
+                             改 device / osdevice 时会先摘掉你抄来的 `,locate=custom:N` 尾巴，
+                             由 bcdedit 按元素类型补回正确的（12000002 / 22000002）。
+    del <ID> <KEY>           删掉某个条目的元素
+    default <ID>             设默认启动项（不在菜单里会先补进 displayorder；{current} 这类别名原样交给 bcdedit，
+                             不会把它挪到菜单末尾）
+                             0.6.12 起两道校验：ID 在 BCD 里找不到（已被删）→ 报错不写；
+                             这条项指向已经差分出子盘的父盘 → 报错不写（设默认就是每次开机都写父盘，
+                             子盘会当场失效）。
+    timeout <秒>             设启动菜单超时（例如 vhd1k.exe bcd timeout 10）
+    order <ID...>            按给定顺序重写启动菜单
+    dedup                    清理指向同一个 VHD 的重复引导（默认项优先保留）
+    health [--fix]           体检所有 VHD 启动项：设备指向对不对、加载器与固件是否匹配、
+                             差分链是否有效。0.6.11 起多查三类：
+                               · 定位符异常：locate=custom:N 的 N 不是 12000002/22000002，
+                                 说明这条项不是 bcdedit 正常写的，建议删了重加；
+                               · 文件不存在：指向的 vhdx 在本机找不到（盘符按当前环境算，
+                                 PE 里加的项要回 PE 里核对）；
+                               · 不在启动菜单：BCD 里有、displayorder 里没有，开机看不到。
+                             0.6.12 起再多查一类：指向父盘（该镜像已经差分出了子盘，
+                             启动进去会让子盘全部失效），建议删掉该条目、只留子盘的引导项。
+                             0.6.13 起两处调整：
+                               · 只体检加载器为 winload.efi/exe 的真正启动项；winresume、
+                                 memtest、bootmgr 这类条目（如休眠恢复项「Windows Resume
+                                 Application」）整条跳过——它们本来就不在 displayorder、
+                                 也没有 osdevice，按启动项判会得到一串假警告；
+                               · “文件不存在”分两种情况报：盘符根不存在（换系统后盘符变了，
+                                 别急着删条目）／盘符在但文件没了（确认不要了再删）。
+                             数据源改用 /enum all，菜单外的残留条目也一并体检。
+                             --fix 只修「加载器路径与固件不匹配」这一类，
+                             设备指向错/差分链断的不会乱改。
+
+【bcd fw】UEFI 固件启动序列（BootOrder / Boot####）
+  用法：vhd1k.exe bcd fw <list|order|next|del|nvram>
+    list             列出固件启动项（按 BootOrder 顺序）
+    order <ID...>    重写固件启动顺序。全给十六进制数字（如 0003 0000 0001）时直接写 NVRAM，
+                     不依赖 bcdedit；否则走 bcdedit。
+    next <ID>        指定下一次启动就进这一项（一次性）
+    del <ID>         删除固件启动项
+    nvram            直接读 NVRAM 里的 Boot####，给出启动文件、分区位置、是否有效/隐藏。
+                     需要管理员（读 UEFI 变量要 SeSystemEnvironmentPrivilege）。
+  注意：动固件启动顺序属于「改错就开不了机」的操作，先 `bcd fw list` 记下原顺序再动。
+
+
+七、几个典型场景，从零走一遍
+--------------------------------
+
+【场景 A】PE 里新建 VHD 并把 Windows 装进去，然后加启动菜单
+  1) 先体检目标位置：
+       vhd1k.exe check D:\vhd\win11.vhdx --size-gb 60
+  2) 建盘（顺带给盘符 W，不建分区也行，install 会自己处理）：
+       vhd1k.exe create D:\vhd\win11.vhdx --size-gb 60 --letter W
+  3) 看安装源里有哪些版本：
+       vhd1k.exe install --source E:\iso\win11.iso --list
+  4) 装进去（PE 里记得显式给 --store，否则可能找不到离线 BCD）：
+       vhd1k.exe install --vhd D:\vhd\win11.vhdx --letter W --source E:\iso\win11.iso --index 1 --desc "Windows 11"
+  5) 加启动项（PE 里同样建议给 --store）：
+       vhd1k.exe bcd add D:\vhd\win11.vhdx --desc "Windows 11" --store S:\EFI\Microsoft\Boot\BCD
+  6) 体检一遍再重启：
+       vhd1k.exe bcd health --store S:\EFI\Microsoft\Boot\BCD
+
+【场景 B】拿差分盘做「干净基线 + 多个试验环境」
+  1) 父盘装好系统、走完 OOBE、干净关机、卸载：
+       vhd1k.exe detach D:\vhd\base.vhdx
+  2) 每个试验环境做一层差分（父盘路径之后不能改）：
+       vhd1k.exe diff D:\vhd\base.vhdx --child D:\vhd\test1.vhdx --letter W
+  3) 用腻了直接扔子盘文件；确需并回父盘：
+       vhd1k.exe merge D:\vhd\test1.vhdx --depth 1
+  4) 加启动菜单时只加子盘，别加父盘：
+       vhd1k.exe bcd add D:\vhd\test1.vhdx --desc "试验环境 1"
+     父盘已被差分时 add 会直接拒绝（0.6.12 起），因为启动进父盘写入会让 test1/test2 全部失效。
+
+【场景 C】系统进不去了，先扫再修
+       vhd1k.exe repair --scan
+       vhd1k.exe repair --windows C --auto-esp
+       vhd1k.exe repair --windows C --add-vhdx --vhd-dir D:\vhd
+
+【场景 D】VHD 系统把页面文件挪回宿主盘，避免动态盘被撑大
+       vhd1k.exe pagefile              （先看当前配置）
+       vhd1k.exe pagefile --to D       （改完重启生效）
+       vhd1k.exe tune C                （顺手关休眠/还原/预留存储，C 是当前系统盘符）
+
+【场景 E】启动菜单乱了，体检 + 清理
+       vhd1k.exe bcd list
+       vhd1k.exe bcd health            （先看问题清单，不自动改）
+       vhd1k.exe bcd health --fix      （只修加载器路径不匹配这一类）
+       vhd1k.exe bcd dedup             （同一 VHD 的重复引导，默认项优先保留）
+
+
+七之二、0.6.14 新增与变更
+--------------------------------
+  install --no-tune        装完不做自动瘦身（默认会做：VirtualDiskExpandOnMount=4、关休眠/
+                           快速启动/系统还原/预留存储、页面文件按内存 0.5～1.5 倍）
+  repair --esp <盘符>      BIOS 修复时这个参数就是“系统分区（活动分区）”。不指定会写到当前系统
+                           分区，命令会先把候选分区列出来并提示用 --esp 指定
+  expand-guard off         写入的值由 0 改成 4；1 = 会撑满，0 / 4 = 不撑满
+  bcd add / del / default  日志多两行：[操作] 做了什么、[变化] 启动菜单几项→几项、默认项从哪条
+                           改到哪条。只读命令（scan/check/show）只报范围与结论
+八、出问题时怎么查
+--------------------------------
+1) 先看退出码和那一行 `[失败] ...`。最常见的三类：
+     `[失败] 需要管理员权限：请右键以管理员身份运行`  → 用管理员身份重开终端
+     `[失败] 找不到文件：…`                          → 路径写错，或盘还没挂载
+     `[失败] 目标文件已存在：…`                      → create/diff 不会覆盖，先删或换个名字
+2) `vhd1k.exe info <盘>` 看文件头和差分链，能定位大部分「打不开 / RAW / 黑屏」。
+3) `vhd1k.exe bcd health` 看启动项本身是否指错、加载器与固件是否对得上。
+4) 官方发布包里的 exe 带完整性校验戳，被改过（二次打包、杀软改写、手工打补丁）时启动会打印
+   `[警告] 程序文件已被修改，不是原始发布版本`，此时行为可能与本文不符。
+5) 图形界面版的日志更全（`操作日志.log` / `错误日志.log`，在 vhd1k-gui.exe 同目录），同样的操作用 GUI 再跑一遍
+   对照日志，通常比命令行输出更容易看出卡在哪一步。
+
+
+九、命令一览（按功能分组，全部 14 条）
+--------------------------------
+  磁盘类：create  diff  merge  info  attach  detach  compact  check
+  系统类：tune  expand-guard  pagefile
+  引导类：repair  install
+  启动项：bcd（list/add/remove/backup/restore/show/set/del/default/timeout/order/dedup/health）
+          bcd fw（list/order/next/del/nvram）

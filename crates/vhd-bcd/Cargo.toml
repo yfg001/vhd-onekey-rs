@@ -1,0 +1,9 @@
+[package]
+name = "vhd-bcd"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "BCD 启动项管理（bcdedit 封装，带自动导出备份与回滚）"
+
+[dependencies]
+vhd-core = { path = "../vhd-core" }

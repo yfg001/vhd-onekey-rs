@@ -1,0 +1,40 @@
+﻿﻿#pragma code_page(65001)
+// VHD(X) Tool 的 Windows 资源：图标 + 版本信息
+// 由 tools\build-all.ps1 之前的 cargo build 触发：各 bin crate 的 build.rs 调 rc.exe 编译本文件。
+// 注意：刻意不 #include 任何头文件，全部用数字/关键字，避免依赖 SDK 的 INCLUDE 路径。
+
+1 ICON "vhdxtool.ico"
+
+1 VERSIONINFO
+ FILEVERSION 0,6,57,0
+ PRODUCTVERSION 0,6,57,0
+ FILEFLAGSMASK 0x3fL
+ FILEFLAGS 0x0L
+ FILEOS 0x40004L
+ FILETYPE 0x1L
+ FILESUBTYPE 0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "080404b0"
+        BEGIN
+            VALUE "CompanyName", "yfg001-123"
+            VALUE "FileDescription", "VHD(X) Tool - VHD/VHDX 磁盘与引导工具"
+            VALUE "FileVersion", "0.6.57.0"
+            VALUE "InternalName", "vhd1k"
+            VALUE "LegalCopyright", "Copyright (C) 2026 yfg001-123. 免费使用，禁止反编译与篡改。"
+            VALUE "OriginalFilename", "vhd1k.exe"
+            VALUE "ProductName", "VHD(X) Tool"
+            VALUE "ProductVersion", "0.6.57.0"
+            VALUE "Comments", "本工具免费使用，禁止反编译、篡改；使用风险自负。"
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x804, 1200
+    END
+END
+
+
+
+

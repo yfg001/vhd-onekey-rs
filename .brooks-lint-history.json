@@ -1,0 +1,13 @@
+[
+  {
+    "date": "2026-12-25",
+    "mode": "PR Review",
+    "scope": "1813a61(0.6.52) -> 65e5bc9(0.6.57), crates/ 8 files +879/-95",
+    "healthScore": 89,
+    "findings": [
+      { "id": "f1", "risk": "R2", "severity": "Warning", "title": "detect_efi 兜底文案与 efi_fallback_warning 字符串谓词隐性耦合" },
+      { "id": "f2", "risk": "R3", "severity": "Warning", "title": "页面文件选盘策略双实现 pick_pagefile_letter vs pagefile_target" },
+      { "id": "f3", "risk": "R6", "severity": "Suggestion", "title": "MBR PartitionNumber=0 被 position() 渲染成磁盘N分区0" }
+    ]
+  }
+]

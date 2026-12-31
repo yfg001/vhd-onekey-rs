@@ -1,0 +1,14 @@
+[package]
+name = "vhd-cli"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "vhd1k 命令行入口"
+
+[[bin]]
+name = "vhd1k"
+path = "src/main.rs"
+
+[dependencies]
+vhd-core = { path = "../vhd-core" }
+vhd-bcd = { path = "../vhd-bcd" }
