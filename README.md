@@ -3,7 +3,7 @@
 复刻对象：`VHD_OneKey_beta2.exe`（Windows VHD Onekey 2013，作者 liangjiang，32 位加壳 C++）。
 目标不是逐字节兼容，而是**把它的四个功能重做一遍，并补上它 2013 年的技术欠账**：UEFI/GPT、差分链管理、事务化回滚、CLI 可脚本化、装 Windows 到 VHD、引导修复与体检。
 
-当前版本：**0.6.29**（可执行文件 `vhd1k.exe` / `vhd1k-gui.exe`，作者署名 yfg001-123）。
+当前版本：**0.6.57**（可执行文件 `vhd1k.exe` / `vhd1k-gui.exe`，作者署名 yfg001-123）。
 
 ## 目录结构
 
@@ -15,7 +15,7 @@ vhd-onekey-rs/
 │  ├─ vhd-cli/    命令行 vhd1k
 │  └─ vhd-gui/    egui 图形界面 vhd1k-gui（左侧 7 个页面）
 ├─ dist/          出包目录（isotools / verify-iso / zip / iso）
-├─ docs/          00~51 号开发与评审文档（50 是交接总览，最新一版改动看 51）
+├─ docs/          00~85 号开发与评审文档（50 是交接总览，最新一版改动看 85）
 ├─ res/           版本资源（UTF-8 带 BOM）+ 图标
 └─ tools/         build-iso.ps1 / mark-integrity.ps1 / sign.ps1 / vm-mailbox.ps1
 ```
@@ -54,7 +54,7 @@ vhd1k repair --esp S:                               # 重建引导（BIOS 时 --
 vhd1k pagefile --to D                                # 页面文件挪盘（大小按内存算）
 ```
 
-完整命令行参数见 `dist\verify-iso\CLI使用说明.txt`。
+完整命令行参数见 `docs\文档备份\20261223-080351_说明文档精简前\CLI使用说明.txt`，或直接 `vhd1k --help`。
 
 ## 安全约定
 

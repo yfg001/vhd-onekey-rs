@@ -5,7 +5,7 @@
 
 - 项目：Rust + egui 的 VHD/VHDX 工具（CLI `vhd1k.exe`、GUI `vhd1k-gui.exe`），复刻并现代化旧版 VHD_OneKey。
 - 仓库根：`D:\DoubaoWork\vhd-onekey-rs`。
-- 当前版本以 `res\vhdxtool.rc` 与 git 提交为准（2026-12-23 为 0.6.57，提交 `65e5bc9`）；`README.md` 第 6 行版本号可能滞后，勿据此判断版本。
+- 当前版本以 `res\vhdxtool.rc` 与 `Cargo.toml` 的 `[workspace.package]` 为准（2026-12-23 起为 **0.6.57**）；`README.md` 顶部版本号已与之同步，改版本时两处一起改。
 
 ## 1. 环境与常用命令
 
